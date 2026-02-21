@@ -1,118 +1,191 @@
 # 08. 試験対策チートシート（NCP / 全般）
 
-## コンポーネント早見表
-
-| コンポーネント | 役割 | 一言メモ |
-|-------------|------|---------|
-| AOS | クラスタ OS | CVM 上で動作。ストレージ・管理の基盤 |
-| AHV | ハイパーバイザー | KVM ベース。無償（AOS に含む） |
-| CVM | コントローラ VM | 各ノードに1台。ストレージI/Oを担当 |
-| Stargate | ストレージI/O | CVM 内プロセス。読み書きのフロントエンド |
-| Curator | データ最適化 | 重複排除・圧縮・ECをバックグラウンドで実行 |
-| Cassandra | メタデータ管理 | 分散KVS。ブロック位置情報を管理 |
-| Zookeeper | クラスタ協調 | 設定・リーダー選出を管理 |
-| Genesis | サービス管理 | CVM のプロセス起動・監視 |
-| Acropolis | VM オーケストレーター | AHV の VM・ネットワーク管理 |
-| Prism Element | 単体クラスタ管理 | ブラウザUIでクラスタを操作 |
-| Prism Central | マルチクラスタ管理 | 複数クラスタを一元管理。追加機能あり |
+> このシートは覚えるべきキーワード・数値・コマンドを1ページにまとめたものです。
+> 試験直前の最終確認や、実務での素早い参照用にご活用ください。
 
 ---
 
-## RF・耐障害性
+## コンポーネント早見表
 
-| RF | 複製数 | 同時耐障害ノード数 | 必要最小ノード数 |
-|----|--------|-----------------|--------------|
-| RF1 | 1 | 0 | 1 |
-| RF2 | 2 | 1 | 3 |
-| RF3 | 3 | 2 | 5 |
+| コンポーネント | 役割 | 重要度 | ひとこと補足 |
+|-------------|------|:------:|------------|
+| **AOS** | クラスタの基盤OS | ★★★ | CVM上で動作。ストレージ・管理・保護機能の中核 |
+| **AHV** | ハイパーバイザー | ★★★ | KVMベース。AOS付属で無償 |
+| **CVM** | コントローラVM | ★★★ | 各ノードに1台必須。ストレージI/O担当 |
+| **Stargate** | ストレージI/Oフロントエンド | ★★★ | VMからの読み書きの入り口。CVM内プロセス |
+| **Curator** | バックグラウンド最適化 | ★★★ | 重複排除・圧縮・EC・再複製を担当 |
+| **Cassandra** | メタデータ管理 | ★★★ | ブロック位置情報を分散KVSで管理 |
+| **Zookeeper** | クラスタ協調・設定管理 | ★★★ | リーダー選出・クラスタ設定の司令塔 |
+| **Genesis** | サービス起動・監視 | ★★ | CVM上のプロセスを管理 |
+| **Acropolis** | VMオーケストレーター | ★★ | AHVのVM・ネットワーク管理 |
+| **Prism Element** | 単体クラスタ管理UI | ★★★ | ブラウザ経由。ポート9440 |
+| **Prism Central** | マルチクラスタ管理UI | ★★★ | 複数クラスタ一元管理。追加機能の起点 |
+| **LCM** | ライフサイクルマネージャー | ★★ | ソフト・ファームウェア更新管理 |
+| **NCC** | クラスタ健全性チェックツール | ★★ | PASS/WARN/FAIL で結果出力 |
+
+---
+
+## RF（レプリケーションファクター）完全まとめ
+
+| RF | データコピー数 | 耐障害ノード数 | 必要最小ノード | 用途 |
+|----|:----------:|:----------:|:----------:|------|
+| RF1 | 1（複製なし） | 0 | 1 | 開発・検証のみ |
+| **RF2** | **2** | **1** | **3** | **本番環境標準** |
+| RF3 | 3 | 2 | 5 | ミッションクリティカル |
+
+**覚え方**: 最小ノード = RF × 1.5（RF2 → 3, RF3 → 5）
 
 ---
 
 ## ストレージ機能まとめ
 
-| 機能 | ポイント |
-|------|---------|
-| 圧縮（Compression） | インライン or ポスト。コンテナ単位で設定 |
-| 重複排除（Dedup） | 同一ブロックを1つに。VDI・クローンに効果大 |
-| イレイジャーコーディング（EC-X） | コールドデータ向け。容量効率◎、再構築コストあり |
-| スナップショット | 変更差分のみ。Protection Domain でスケジュール管理 |
-| Metro Availability | 同期レプリケーション。RPO=0。レイテンシ5ms以内 |
+| 機能 | タイミング | 向いているもの | 設定単位 |
+|------|----------|--------------|---------|
+| **インライン圧縮** | 書き込み時 | テキスト・ログ・DB | コンテナ |
+| **ポスト圧縮** | バックグラウンド | 同上（CPU負荷分散優先） | コンテナ |
+| **重複排除** | バックグラウンド | VDI・クローンVM多数 | コンテナ |
+| **EC-X** | バックグラウンド | コールドデータ（容量節約） | コンテナ |
+| **スナップショット** | 随時・スケジュール | 全般 | VM / vDisk |
+| **Metro Avail.** | リアルタイム同期 | RPO=0が必要なシステム | Protection Domain |
+
+**EC-Xの注意点**: ホットデータには使わない（再構成コストあり）
 
 ---
 
-## Prism Central 機能対応表
+## Prism Central エディション比較
 
 | 機能 | Starter | Pro | Ultimate |
-|------|---------|-----|---------|
+|------|:------:|:---:|:-------:|
 | マルチクラスタ管理 | ◎ | ◎ | ◎ |
-| X-FIT（ML容量予測） | ✗ | ◎ | ◎ |
-| X-Play（自動化） | ✗ | ◎ | ◎ |
-| Calm（IaC・自動化） | ✗ | ✗ | ◎ |
+| X-FIT（ML予測・異常検知） | ✗ | ◎ | ◎ |
+| X-Play（自動アクション） | ✗ | ◎ | ◎ |
 | Flow（マイクロセグメンテーション） | ✗ | ◎ | ◎ |
+| Calm（IaC・アプリ自動化） | ✗ | ✗ | ◎ |
 
 ---
 
-## よく問われる用語・略語
+## 重要な略語・用語集
 
-| 略語 | 正式名称 | 意味 |
-|------|---------|------|
-| HCI | Hyper-Converged Infrastructure | コンピュート・ストレージ統合基盤 |
-| DSF | Distributed Storage Fabric | Nutanix の分散ストレージ基盤 |
-| CVM | Controller Virtual Machine | ストレージ管理を担当する常駐 VM |
-| RF | Replication Factor | データ複製数（2 or 3） |
-| EC-X | Erasure Coding | パリティによる冗長化（容量節約） |
-| NCC | Nutanix Cluster Check | 健全性診断ツール |
-| LCM | Life Cycle Manager | ソフト・ファームウェア更新管理 |
-| PD | Protection Domain | スナップショット・レプリケーション管理単位 |
-| OVS | Open vSwitch | AHV が使用する仮想スイッチ |
-| RBAC | Role-Based Access Control | ロールベースのアクセス制御 |
-| RPO | Recovery Point Objective | 目標復旧時点（どこまで戻るか） |
-| RTO | Recovery Time Objective | 目標復旧時間（どれだけで戻るか） |
+| 略語/用語 | 正式名称 | 意味と補足 |
+|---------|---------|-----------|
+| **HCI** | Hyper-Converged Infrastructure | サーバ・ストレージ・ネットワークを統合したインフラ |
+| **DSF** | Distributed Storage Fabric | Nutanix の分散ストレージ基盤 |
+| **CVM** | Controller Virtual Machine | ストレージI/O管理の常駐VM（各ノードに1台） |
+| **RF** | Replication Factor | データ複製数（2 or 3） |
+| **EC-X** | Erasure Coding | パリティ方式の冗長化（RF より容量効率が良い） |
+| **NCC** | Nutanix Cluster Check | 健全性診断ツール。定期実行を推奨 |
+| **LCM** | Life Cycle Manager | ソフト・FWの一元管理・更新ツール |
+| **PD** | Protection Domain | スナップショット・レプリケーション管理グループ |
+| **OVS** | Open vSwitch | AHV が採用するオープンソース仮想スイッチ |
+| **RBAC** | Role-Based Access Control | ロール（役割）ベースのアクセス制御 |
+| **RPO** | Recovery Point Objective | 目標復旧時点（どこまでデータが戻るか） |
+| **RTO** | Recovery Time Objective | 目標復旧時間（どれだけで復旧するか） |
+| **IPAM** | IP Address Management | Prism の Managed Network による IP 自動割り当て |
+| **FSVM** | File Server VM | Nutanix Files を構成するファイルサーバーVM |
+| **NDR** | Network Detection & Response | ネットワーク通信の脅威検知・対応 |
+| **IaC** | Infrastructure as Code | インフラ構成をコードで定義・管理（Calm が対応） |
+| **VDI** | Virtual Desktop Infrastructure | 仮想デスクトップ環境。重複排除の効果大 |
 
 ---
 
-## よく出るポート番号
+## 重要なポート番号
 
-| ポート | 用途 |
-|-------|------|
-| 9440 | Prism（HTTPS） |
-| 2049 | NFS（ストレージ通信） |
-| 2100 | Stargate（CVMクラスタ内通信） |
-| 2200 | CVM 間通信 |
-| 9200 | Elasticsearch（メタデータ） |
-| 8080 | Acropolis |
+| ポート | 用途 | プロトコル |
+|-------|------|---------|
+| **9440** | Prism Element / Prism Central（管理UI） | HTTPS |
+| **22** | SSH（CVM / AHVホストへのアクセス） | TCP |
+| **2049** | NFS（内部ストレージ通信） | TCP/UDP |
+| **2100** | Stargate間通信（クラスタ内） | TCP |
+| **2200** | CVM間通信（クラスタ管理） | TCP |
+| **8080** | Acropolis サービス | TCP |
+| **9200** | Elasticsearch（メタデータ検索） | TCP |
+| **445** | SMB（Nutanix Files） | TCP |
+
+---
+
+## よく使う CLI コマンド早見表
+
+### クラスタ管理
+
+```bash
+cluster status              # クラスタ状態確認
+cluster start               # クラスタ起動
+cluster stop                # クラスタ停止（計画停電前）
+genesis stop ; cluster start  # CVM サービス全体の再起動
+```
+
+### NCC ヘルスチェック
+
+```bash
+ncc health_checks run_all                          # 全チェック実行
+ncc health_checks hardware_checks run              # ハードウェアのみ
+ncc health_checks hardware_checks disk_checks run  # ディスクのみ
+ncc health_checks network_checks run               # ネットワークのみ
+```
+
+### NCLI（よく使うもの）
+
+```bash
+ncli sp ls              # ストレージプール一覧
+ncli ctr ls             # ストレージコンテナ一覧
+ncli vm ls              # VM 一覧
+ncli host ls            # ノード一覧
+ncli alerts ls          # 未解消アラート一覧
+ncli snapshot ls        # スナップショット一覧
+ncli cluster get-redundancy-state  # 冗長性状態確認
+```
+
+### ログ確認
+
+```bash
+# ログディレクトリ
+ls /home/nutanix/data/logs/
+
+# 主要ログのリアルタイム確認
+tail -f /home/nutanix/data/logs/stargate.out
+tail -f /home/nutanix/data/logs/acropolis.out
+
+# エラーを絞り込む
+grep -i error /home/nutanix/data/logs/stargate.out | tail -50
+```
 
 ---
 
 ## トラブルシュート早見表
 
-| 症状 | 最初に確認するもの |
-|------|----------------|
-| ストレージが遅い | キャッシュ使用率・Stargate ログ・ディスクエラー |
-| VM が起動しない | CVM 状態・ストレージアクセス・AHV ホスト状態 |
-| アラートが大量発生 | NCC 実行・ノード・ディスク状態確認 |
-| Prism にアクセスできない | CVM の Prism サービス状態・ネットワーク疎通確認 |
-| クラスタが縮退（Degraded） | ノード・CVM 障害確認→メンテナンスモード検討 |
+| 症状 | 最初に確認するもの | 参照コマンド/場所 |
+|------|----------------|---------------|
+| ストレージI/Oが遅い | Stargatelog・キャッシュ使用率・ディスクエラー | `tail -f stargate.out` |
+| VMが起動しない | CVMの状態・ストレージアクセス・AHVホスト状態 | `virsh list --all` |
+| アラートが多発 | NCC実行・ノード/ディスク状態 | `ncc health_checks run_all` |
+| Prismにアクセス不可 | Prismサービス状態・ネットワーク疎通 | `genesis stop prism` / `cluster start` |
+| クラスタが縮退状態 | ノード/CVM障害確認・冗長性状態 | `ncli cluster get-redundancy-state` |
+| ストレージ残量不足 | スナップショット削除・VM整理・拡張計画 | Prism Storage ダッシュボード |
 
 ---
 
-## 重要なファイル・パス
+## 覚えておくべき数値・しきい値
 
-| パス | 内容 |
-|-----|------|
-| `/home/nutanix/data/logs/` | CVM の全サービスログ |
-| `/home/nutanix/data/logs/stargate.out` | ストレージI/Oログ |
-| `/home/nutanix/data/logs/acropolis.out` | VM 管理ログ |
-| `/etc/nutanix/cluster_config.json` | クラスタ設定ファイル |
+| 項目 | 値 |
+|------|-----|
+| Prism のポート番号 | **9440** |
+| SSH のデフォルトポート | **22** |
+| Metro Availability のサイト間最大遅延 | **5ms 以内** |
+| RF2 の最小ノード数 | **3** |
+| RF3 の最小ノード数 | **5** |
+| ストレージ使用率の警告ライン | **75%** |
+| ストレージ使用率の緊急ライン | **90%** |
+| Nutanix Files の最小 FSVM 数 | **3** |
 
 ---
 
 ## 学習リソース
 
-| リソース | URL | 概要 |
+| リソース | URL | 特徴 |
 |---------|-----|------|
-| Nutanix Bible | https://www.nutanixbible.com/ | アーキテクチャの公式解説書 |
-| Nutanix University | https://university.nutanix.com/ | 無料オンラインコース（要登録） |
-| Nutanix Portal | https://portal.nutanix.com/ | ドキュメント・ダウンロード |
-| Nutanix Community | https://community.nutanix.com/ | Q&A フォーラム |
-| Test Drive | https://www.nutanix.com/test-drive | ハンズオン体験環境（無料） |
+| **Nutanix Bible** | https://www.nutanixbible.com/ | アーキテクチャの公式解説書。無料・詳細 |
+| **Nutanix University** | https://university.nutanix.com/ | 無料オンラインコース。登録必要 |
+| **Nutanix Portal** | https://portal.nutanix.com/ | 公式ドキュメント・製品ダウンロード |
+| **Nutanix Community** | https://community.nutanix.com/ | Q&Aフォーラム。実務的な質問に強い |
+| **Test Drive** | https://www.nutanix.com/test-drive | Nutanix 環境を無料でハンズオン体験 |
+| **NCP 試験情報** | https://www.nutanix.com/support-services/training-certification | 試験概要・学習ガイド |
